@@ -16,9 +16,7 @@ Usage:
 
 ---
 
-## Description
-
-### Overview
+## Overview
 This project implements the classic **Dining Philosophers** problem, in which multiple philosophers sit together at a round table and need to share a limited number of forks in order to eat and avoid starving. Each philosopher follows the same routine: **eat -> sleep -> think**.
 
 ```bash
@@ -54,10 +52,10 @@ The idea is simple, but there are multiple problems to take into account. For ex
 To solve this problem, we need to make multiple threads work together without them being able to communicate with each other. The solution is imposing rules that each thread must follow, and creating shared resources (mutexes) that each of them must reserve before being allowed to continue. If the necessary resource is already reserved by another thread, they must wait until it is freed first.
 
 
-### Blocking Cases
+## Blocking Cases
 That said, as with everything else in life, it is not actually that simple. In order to prevent deadlocks, detect when a philosopher has starved, or check if they've all met the meal requirement, we need a monitor thread that oversees each philosopher and keeps track of who's doing what. Using this, we can properly manage each blocking case.
 
-#### Deadlock prevention
+### Deadlock prevention
 As mentioned previously, a deadlock happens when all philosophers hold their own fork, which leads to none of them being able to eat. For example:
 
 ```bash
@@ -85,35 +83,35 @@ Philosopher 2 takes fork 2
 
 We can see that using this simple rule, deadlocks are no longer possible.
 
-#### Starvation prevention
+### Starvation prevention
 There is not much we can do to completely prevent starvation, since philosophers are not allowed to communicate with each other. In the **edf** schedule mode, philosophers with an earlier deadline have priority over the forks, which helps keep tighter schedules alive without any direct thread-to-thread coordination.
 
-#### Cooldown handling
+### Cooldown handling
 After a philosopher finishes eating, they release the forks so that they can be used by another philosopher. However, before a fork can be picked up by someone else, a configurable cooldown period must pass. A philosopher cannot pick up a fork before this cooldown time has elapsed.
 
 Implementing this feature was surprisingly straightforward. Whenever a philosopher finishes eating and releases the forks, we calculate the timestamp at which the fork will next be available (`current_time + cooldown_time`) and store it in the fork structure. This way, the next philosopher can wait until `current_time >= available_time`, then freely pick up the fork.
 
-#### Precise starvation detection
+### Precise starvation detection
 If a philosopher starves, the simulation should stop within 10ms of it happening. To ensure starvations are detected in time, a monitor thread runs in the background and checks on all philosophers every 500 microseconds (0.5 milliseconds).
 
 The monitor calculates the amount of time that has passed since each philosopher last started eating, and if that amount exceeds `time_to_die`, it forces every philosopher to stop. Since we run this check every 0.5 milliseconds, starvation is detected well within the 10ms window.
 
-#### Log serialization
+### Log serialization
 Philosophers have 4 actions they can perform: take a fork, eat, sleep, and think. Whenever they carry out an action, they print a message to standard output containing the timestamp in milliseconds, their ID, and which action they performed.
 
 In order for each philosopher to tell the time, we call `gettimeofday()` at the beginning and store the result inside a structure that every philosopher has access to. They can then call `gettimeofday()` themselves, and by comparing that value with the start timestamp (`current_time - start_time`), convert the result to milliseconds and output a consistent log entry.
 
 
-### Thread Synchronization
+## Thread Synchronization
 There are two threading primitives that are essential for managing concurrent threads: `pthread_mutex_t` and `pthread_cond_t`. Each plays a vital role in preventing threads from interfering with each other.
 
-#### Mutexes
+### Mutexes
 A mutex, or mutual exclusion lock, prevents two threads from accessing a resource at the same time. Only one thread can lock a mutex at a time, and any other thread that attempts to lock it while it is already in use will be forced to wait. This prevents two threads from reading and writing the same data simultaneously, avoiding race conditions.
 
-#### Conditions
+### Conditions
 A condition variable works alongside a mutex and solves a different problem. A mutex can tell a thread to wait until a resource is free, but it cannot tell a thread to wait until a condition is true. For example, a philosopher needs to wait until the fork is free, they are at the front of the reservation queue, AND the fork's cooldown has expired. A condition variable allows a thread to sleep and release its mutex atomically until it receives a signal or broadcast from another thread, at which point it wakes up and rechecks.
 
-#### Implementation
+### Implementation
 Each philosopher owns one fork object, and each fork contains:
 - a `pthread_mutex_t`,
 - a `pthread_cond_t`,
@@ -136,7 +134,7 @@ Startup and shutdown are synchronized too:
 - when starvation or completion is detected, `stop_simulation` sets `ongoing = 0` and broadcasts on every fork condition variable,
 - waiting philosophers wake up, re-check conditions, see the stop flag, and exit cleanly.
 
-##### Example
+#### Example
 Without these systems in place, two philosophers might both try to print a log message at the same time, which could look something like this:
 
 ```bash
